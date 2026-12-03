@@ -10,7 +10,6 @@ services:
       PF_LLM: ${PF_LLM:-agy}                 # agy | openai | offline
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}    # only for PF_LLM=openai
       OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
-      S2_API_KEY: ${S2_API_KEY:-}
     volumes:
       - pf-home:/home/app                    # agy sign-in survives restarts
       - pf-data:/data                        # API cache and saved runs

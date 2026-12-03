@@ -1,6 +1,6 @@
 """Semantic reranking of candidates before LLM judging (the counterpart of Asta's Cohere rerank step).
 
-Retrieval channels (OpenAlex, arXiv, S2 keyword search) are lexical, so long natural-language requests often
+Retrieval channels (OpenAlex, arXiv) are lexical, so long natural-language requests often
 rank the right papers below the judge budget. A small local embedding model (BAAI/bge-small-en-v1.5, CPU)
 scores every candidate by cosine similarity between the request and title + abstract; the judge then sees the
 semantically closest candidates first. Runs locally: no API calls, no LLM quota.

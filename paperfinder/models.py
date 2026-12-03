@@ -26,16 +26,15 @@ class Paper:
     citation_count: int | None = None
     doi: str | None = None
     arxiv_id: str | None = None
-    s2_id: str | None = None
     openalex_id: str | None = None
     url: str | None = None
-    snippets: list[str] = field(default_factory=list)   # passages returned by snippet search
+    snippets: list[str] = field(default_factory=list)   # extra passages shown to the judge (none from the current sources)
 
     def merge(self, other: "Paper") -> None:
         # The published version wins over a preprint for venue and year (a preprint's venue is just "arXiv").
         if is_preprint_venue(self.venue) and other.venue and not is_preprint_venue(other.venue):
             self.venue, self.year = other.venue, other.year or self.year
-        for f in ("year", "venue", "abstract", "citation_count", "doi", "arxiv_id", "s2_id", "openalex_id", "url"):
+        for f in ("year", "venue", "abstract", "citation_count", "doi", "arxiv_id", "openalex_id", "url"):
             if getattr(self, f) in (None, "") and getattr(other, f) not in (None, ""):
                 setattr(self, f, getattr(other, f))
         if not self.authors and other.authors:

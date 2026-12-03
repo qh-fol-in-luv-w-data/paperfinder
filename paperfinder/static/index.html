@@ -229,7 +229,7 @@ function stepText(e) {
     case "searching": return `Round ${e.round}: searching ${e.queries.length} quer${e.queries.length === 1 ? "y" : "ies"}` +
                              (e.strategy === "specific_paper" ? " (title match)" : "") + ": " + e.queries.map(q => `“${q}”`).join(", ");
     case "suggesting": return `Round ${e.round}: asking the LLM for up to ${e.n} known paper titles`;
-    case "suggested": return `LLM suggested ${e.proposed} titles: ${e.verified} verified in OpenAlex/S2, ${e.dropped_unverifiable} dropped as unverifiable`;
+    case "suggested": return `LLM suggested ${e.proposed} titles: ${e.verified} verified in OpenAlex, ${e.dropped_unverifiable} dropped as unverifiable`;
     case "strategy_change": return `Strategy change: ${e.reason}`;
     case "verify": return e.message;
     case "metadata": return `Restricting to ${[...(e.venues || []), ...(e.authors || [])].join(", ")}` +
@@ -344,7 +344,6 @@ function citedBy(r) {
   if (r.citation_count == null) return "";
   let url = null;
   if (r.openalex_id) url = `https://openalex.org/works?filter=cites:${encodeURIComponent(r.openalex_id.split("/").pop())}`;
-  else if (r.s2_id && !/^\d+$/.test(r.s2_id)) url = `https://www.semanticscholar.org/paper/${encodeURIComponent(r.s2_id)}#citing-papers`;
   const txt = `Cited by ${r.citation_count.toLocaleString()}`;
   return url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${txt}</a>` : `<span>${txt}</span>`;
 }

@@ -69,7 +69,7 @@ class OpenAlex:
         return [(d["id"].rsplit("/", 1)[-1], d["display_name"]) for d in data.get("results") or []
                 if author_matches([d.get("display_name") or ""], name)][:n]
 
-    # ------------------------------------------------------------------ citation graph (no S2 key needed)
+    # ------------------------------------------------------------------ citation graph
     def work_id_for(self, p: Paper) -> str | None:
         """OpenAlex work id (W...) for a paper: stored id, else DOI lookup, else exact normalized-title search."""
         if p.openalex_id:

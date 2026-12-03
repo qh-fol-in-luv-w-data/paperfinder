@@ -60,7 +60,6 @@ class Settings:
     channels_off: set = field(default_factory=lambda: {c.strip() for c in (_env("PF_CHANNELS_OFF", "") or "").split(",") if c.strip()})
 
     # --- Scholarly APIs ----------------------------------------------------
-    s2_api_key: str | None = field(default_factory=lambda: _env("S2_API_KEY"))
     openalex_api_key: str | None = field(default_factory=lambda: _env("OPENALEX_API_KEY"))
     user_agent: str = "paperfinder-research-prototype/0.1"
 

@@ -1,7 +1,7 @@
 """Completeness ("how much is still missing?") estimators and stopping rules.
 
 Data model: each judged-relevant paper has a capture history = the set of retrieval
-channels that returned it (e.g. s2_search, s2_snippet, openalex, citation). From those
+channels that returned it (e.g. openalex, arxiv, citation). From those
 histories we estimate N, the total number of relevant papers reachable by the channels.
 
 Methods (names used in the report):

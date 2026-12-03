@@ -199,7 +199,7 @@ class LLMBrain:
         return [q for q in out["queries"] if q.strip()][:n]
 
     def suggest_papers(self, plan: QueryPlan, n: int) -> list[dict]:
-        """LLM-proposed candidate titles (unverified; the agent checks each one against OpenAlex/S2)."""
+        """LLM-proposed candidate titles (unverified; the agent checks each one against OpenAlex)."""
         years = ""
         if plan.year_min or plan.year_max:
             years = f"\nPUBLICATION YEARS: {plan.year_min or 'any'}-{plan.year_max or 'any'}"

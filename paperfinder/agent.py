@@ -37,9 +37,9 @@ from .offline import OfflineBrain
 from .verify import quote_in_text
 
 log = logging.getLogger(__name__)
-CHANNELS = ["s2_search", "s2_snippet", "openalex", "openalex_meta", "arxiv", "citation", "llm_suggest"]
+CHANNELS = ["openalex", "openalex_meta", "arxiv", "citation", "llm_suggest"]
 # openalex_meta = OpenAlex restricted to the requested venues / authors (only for such requests)
-SEARCH_CHANNELS = ["s2_search", "s2_snippet", "openalex", "openalex_meta", "arxiv"]
+SEARCH_CHANNELS = ["openalex", "openalex_meta", "arxiv"]
 RRF_K = 60
 TITLE_MATCH = 0.9      # minimum title similarity for an LLM-suggested title to count as verified
 
@@ -68,21 +68,10 @@ class Sources:
     def __init__(self, settings: Settings, cache: Cache):
         from .sources.arxiv import Arxiv
         from .sources.openalex import OpenAlex
-        from .sources.semantic_scholar import SemanticScholar
-        self.s2 = SemanticScholar(cache, settings.s2_api_key, settings.user_agent)
         self.oa = OpenAlex(cache, settings.openalex_api_key, settings.user_agent)
         self.ax = Arxiv(cache, settings.user_agent)
-        self.s2_key = bool(settings.s2_api_key)
-        self.s2_ok = self.s2_key        # without a key S2 answers 429 to nearly everything: do not wait on it       # set False after the first S2 failure (e.g. HTTP 429 without a key)
 
     def channel_search(self, channel: str, query: str, limit: int, plan: QueryPlan) -> list[Paper]:
-        year = None
-        if plan.year_min or plan.year_max:
-            year = f"{plan.year_min or ''}-{plan.year_max or ''}"
-        if channel == "s2_search":
-            return self.s2.search(query, limit, year=year)
-        if channel == "s2_snippet":
-            return self.s2.snippet_search(query, limit, year=year)
         if channel == "openalex":
             return self.oa.search(query, limit, plan.year_min, plan.year_max)
         if channel == "openalex_meta":
@@ -95,53 +84,29 @@ class Sources:
         raise ValueError(channel)
 
     def expand(self, paper: Paper, limit: int) -> list[Paper]:
-        """Citation channel: citing + cited works via OpenAlex (no key needed); S2 added when a key is set."""
-        out: list[Paper] = []
+        """Citation channel: citing + cited works via OpenAlex."""
         wid = self.oa.work_id_for(paper)
-        if wid:
-            out += self.oa.citing(wid, limit) + self.oa.references(wid, limit)
-        if self.s2_key and self.s2_ok:
-            try:
-                out += self._expand_s2(paper, limit)
-            except Exception as e:
-                log.info("S2 citation expansion failed: %s", e)
-                self.s2_ok = False
-        return out
-
-    def _expand_s2(self, paper: Paper, limit: int) -> list[Paper]:
-        pid = self.s2.id_for(paper)
-        if not pid:
-            hits = self.s2.search(paper.title, 1)
-            pid = self.s2.id_for(hits[0]) if hits else None
-        if not pid:
+        if not wid:
             return []
-        return self.s2.citations(pid, limit) + self.s2.references(pid, limit)
+        return self.oa.citing(wid, limit) + self.oa.references(wid, limit)
 
     def verify_title(self, title: str, year: int | None = None) -> Paper | None:
-        """Look a title up in OpenAlex (then S2 if available); return the matching record or None."""
+        """Look a title up in OpenAlex; return the matching record or None."""
+        try:
+            hits = self.oa.search(title, 5)
+        except Exception as e:
+            log.info("title verification failed: %s", e)
+            return None
         best, best_sim = None, 0.0
-        sources = [lambda: self.oa.search(title, 5)]
-        if self.s2_ok:
-            sources.append(lambda: self.s2.search(title, 3))
-        for fetch in sources:
-            try:
-                hits = fetch()
-            except Exception as e:
-                log.info("title verification source failed: %s", e)
-                if fetch is not sources[0]:
-                    self.s2_ok = False
-                continue
-            for h in hits:
-                sim = title_similarity(title, h.title)
-                if sim > best_sim:
-                    best, best_sim = h, sim
-            if best_sim >= TITLE_MATCH:
-                break
+        for h in hits:
+            sim = title_similarity(title, h.title)
+            if sim > best_sim:
+                best, best_sim = h, sim
         return best if best_sim >= TITLE_MATCH else None
 
     def calls(self) -> dict:
-        return {"semantic_scholar": self.s2.http.calls, "openalex": self.oa.http.calls, "arxiv": self.ax.calls,
-                "cache_hits": self.s2.http.cache_hits + self.oa.http.cache_hits + self.ax.cache_hits}
+        return {"openalex": self.oa.http.calls, "arxiv": self.ax.calls,
+                "cache_hits": self.oa.http.cache_hits + self.ax.cache_hits}
 
 
 class PaperFinder:
@@ -292,7 +257,7 @@ class PaperFinder:
         return sum(j.relevant for j in st["judged"].values())
 
     def _llm_suggest(self, st: dict, plan: QueryPlan, rlog: dict, n: int, say) -> None:
-        """llm_suggest channel: LLM-proposed titles; only those found in OpenAlex/S2 enter the pool."""
+        """llm_suggest channel: LLM-proposed titles; only those found in OpenAlex enter the pool."""
         if n <= 0 or "llm_suggest" in st["dead_channels"] or not hasattr(self.brain, "suggest_papers") \
                 or not hasattr(self.sources, "verify_title"):
             return
@@ -394,8 +359,6 @@ class PaperFinder:
         st = {"papers": {}, "captures": defaultdict(set), "rrf": defaultdict(float), "judged": {},
               "judge_sequence": [], "new_rel_per_round": [], "expanded": set(), "errors": [],
               "dead_channels": set(self.s.channels_off), "suggest_stats": defaultdict(int)}
-        if getattr(self.sources, "s2_key", True) is False:     # real Sources without an S2 key
-            st["dead_channels"] |= {"s2_search", "s2_snippet"}
         say("analyzing", {"mode": mode})
         try:
             plan = self.brain.analyze(query, self.s.today)
@@ -468,12 +431,12 @@ class PaperFinder:
         return result
 
     def _run_specific(self, query: str, plan: QueryPlan, st: dict, say, t0: float) -> dict:
-        """Known-item request: title match via OpenAlex/S2 plus LLM-suggested titles; return 1-5 papers."""
+        """Known-item request: title match via OpenAlex/arXiv plus LLM-suggested titles; return 1-5 papers."""
         queries = [query] + [q for q in plan.reformulations if q.lower() != query.lower()][:2]
         rlog = {"round": 1, "queries": queries, "retrieved": {}, "judged": 0, "new_relevant": 0,
                 "strategy": "specific_paper"}
         say("searching", {"round": 1, "queries": queries, "strategy": "specific_paper"})
-        self._search_channels(st, plan, queries, ["openalex", "arxiv", "s2_search"], rlog, limit=10)
+        self._search_channels(st, plan, queries, ["openalex", "arxiv"], rlog, limit=10)
         self._llm_suggest(st, plan, rlog, self.s.specific_suggest_n, say)
         say("judging", {"round": 1, "candidates": len(st["papers"])})
         self._judge_batch(st, plan, rlog, 30)
@@ -504,7 +467,7 @@ class PaperFinder:
             p = st["papers"][j.paper_key]
             results.append({
                 "key": p.key, "title": p.title, "year": p.year, "venue": p.venue, "authors": p.authors[:6],
-                "n_authors": len(p.authors), "abstract": p.abstract, "doi": p.doi, "arxiv_id": p.arxiv_id, "s2_id": p.s2_id,
+                "n_authors": len(p.authors), "abstract": p.abstract, "doi": p.doi, "arxiv_id": p.arxiv_id,
                 "openalex_id": p.openalex_id,
                 "url": p.url or (f"https://doi.org/{p.doi}" if p.doi else None), "citation_count": p.citation_count,
                 "label": j.label, "score": j.score,
