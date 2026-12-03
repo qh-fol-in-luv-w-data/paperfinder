@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "paperfinder"
+version = "0.1.0"
+description = "Research prototype: LLM paper-finder agent with a verified \"Has anyone done X?\" answer"
+requires-python = ">=3.10"
+dependencies = [
+  "httpx>=0.26",
+  "numpy>=1.24",
+  "scipy>=1.10",
+  "rapidfuzz>=3.0",
+  "fastapi>=0.110",
+  "uvicorn>=0.25",
+  "pydantic>=2",
+]
+
+[project.optional-dependencies]
+# semantic rerank before judging (configuration D); also needs the model in hf_models/bge-small-en-v1.5
+rerank = ["sentence-transformers>=2.7", "torch>=2.0"]
+
+[tool.setuptools]
+packages = ["paperfinder", "paperfinder.sources"]
+
+[tool.setuptools.package-data]
+paperfinder = ["static/*.html", "static/*.json"]

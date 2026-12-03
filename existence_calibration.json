@@ -1,0 +1,9 @@
+{
+ "existence_miss_rate": 0.053,
+ "existence_miss_ci": [
+  0.018,
+  0.144
+ ],
+ "existence_n": 57,
+ "source": "eval/existence_verify_replay.py (second check on), RSQ + K1-K7 positives"
+}

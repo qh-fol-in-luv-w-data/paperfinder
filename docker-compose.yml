@@ -1,0 +1,19 @@
+# docker compose up        -> web UI on http://localhost:8000
+# Set the image to the published one, e.g. PF_IMAGE=ghcr.io/qh-fol-in-luv-w-data/paperfinder:latest, or build locally.
+services:
+  paperfinder:
+    image: ${PF_IMAGE:-paperfinder:local}
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      PF_LLM: ${PF_LLM:-agy}                 # agy | openai | offline
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}    # only for PF_LLM=openai
+      OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
+      S2_API_KEY: ${S2_API_KEY:-}
+    volumes:
+      - pf-home:/home/app                    # agy sign-in survives restarts
+      - pf-data:/data                        # API cache and saved runs
+volumes:
+  pf-home:
+  pf-data:

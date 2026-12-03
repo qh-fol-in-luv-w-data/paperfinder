@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper Finder</title>
+<style>
+  :root {
+    --bg:#f6f6f3; --panel:#ffffff; --ink:#1b1c1f; --muted:#5d5f66; --line:#dedfd9; --accent:#2b54c7; --accent-ink:#ffffff;
+    --ok:#18794a; --ok-bg:#e3f3ea; --bad:#b3261e; --bad-bg:#fbe6e4; --unk:#6a5b00; --unk-bg:#f6f0cf;
+    --chip:#eef0f6; --warn:#8a4b00; --warn-bg:#fff1dc; --focus:#ffbf47; --shadow:0 1px 2px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg:#121316; --panel:#1b1c20; --ink:#ececef; --muted:#a7a9b2; --line:#2d2f35; --accent:#8aa8ff; --accent-ink:#0d1330;
+    --ok:#5fd39a; --ok-bg:#173326; --bad:#ff8c80; --bad-bg:#3a1c1a; --unk:#e6cf5c; --unk-bg:#332d10;
+    --chip:#262933; --warn:#ffbf6b; --warn-bg:#36280f; --shadow:none; } }
+  :root[data-theme="dark"] {
+    --bg:#121316; --panel:#1b1c20; --ink:#ececef; --muted:#a7a9b2; --line:#2d2f35; --accent:#8aa8ff; --accent-ink:#0d1330;
+    --ok:#5fd39a; --ok-bg:#173326; --bad:#ff8c80; --bad-bg:#3a1c1a; --unk:#e6cf5c; --unk-bg:#332d10;
+    --chip:#262933; --warn:#ffbf6b; --warn-bg:#36280f; --shadow:none; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif; }
+  a { color:var(--accent); }
+  :focus-visible { outline:3px solid var(--focus); outline-offset:2px; border-radius:6px; }
+  .skip { position:absolute; left:-999px; top:8px; background:var(--panel); padding:8px 12px; z-index:10; }
+  .skip:focus { left:16px; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  header { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:18px; margin:0; letter-spacing:-.01em; white-space:nowrap; }
+  header .grow { flex:1; }
+  .badge { font-size:12px; padding:2px 8px; border-radius:999px; background:var(--chip); color:var(--muted); white-space:nowrap; }
+  .layout { display:grid; grid-template-columns:minmax(300px, 400px) minmax(0,1fr); gap:16px; padding:16px; max-width:1440px; margin:0 auto; }
+  @media (max-width: 900px) { .layout { grid-template-columns:minmax(0,1fr); } aside { position:static !important; max-height:none !important; } }
+  aside { position:sticky; top:12px; align-self:start; max-height:calc(100vh - 24px); overflow:auto; display:flex; flex-direction:column; gap:12px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; box-shadow:var(--shadow); min-width:0; }
+  .panel h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 8px; }
+  label.block { display:block; font-weight:600; margin-bottom:6px; }
+  textarea { width:100%; min-height:88px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg);
+             color:var(--ink); font:inherit; resize:vertical; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; margin:10px 0 0; padding:0; }
+  .seg legend { padding:0; } .seg label { flex:1; }
+  .seg input { position:absolute; opacity:0; }
+  .seg span { display:block; text-align:center; padding:8px 6px; cursor:pointer; font-weight:600; font-size:14px; }
+  .seg span small { display:block; font-weight:400; color:var(--muted); font-size:11.5px; }
+  .seg input:checked + span { background:var(--accent); color:var(--accent-ink); }
+  .seg input:checked + span small { color:inherit; opacity:.85; }
+  .seg input:focus-visible + span { outline:3px solid var(--focus); outline-offset:-3px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  select, input[type=search] { padding:7px 9px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); font:inherit; }
+  button { font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--ink); padding:6px 10px; }
+  button.primary { background:var(--accent); color:var(--accent-ink); border-color:transparent; font-weight:700; padding:9px 16px; }
+  button:disabled { opacity:.55; cursor:default; }
+  button.link { border:none; background:none; color:var(--accent); padding:2px 0; text-decoration:underline; }
+  .examples { display:flex; flex-direction:column; gap:6px; }
+  .examples button { text-align:left; font-size:13.5px; line-height:1.35; background:var(--bg); }
+  .examples button .tag { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .muted { color:var(--muted); } .small { font-size:13px; }
+  .crit { list-style:none; padding:0; margin:6px 0 0; display:flex; flex-direction:column; gap:4px; }
+  .crit li { font-size:13.5px; } .crit code { font-size:12px; background:var(--chip); padding:0 5px; border-radius:4px; }
+  .trace { list-style:none; margin:0; padding:0; font-size:13px; max-height:240px; overflow:auto; }
+  .trace li { padding:3px 0; border-bottom:1px dashed var(--line); display:flex; gap:8px; }
+  .trace li .t { color:var(--muted); font-variant-numeric:tabular-nums; min-width:40px; }
+  .trace li.strategy { color:var(--warn); font-weight:600; }
+  .answer p { margin:0 0 6px; } .answer .v { color:var(--ok); font-weight:700; }
+  .warn { background:var(--warn-bg); color:var(--warn); border-radius:8px; padding:6px 9px; font-size:12.5px; margin-top:6px; }
+  .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  .toolbar .grow { flex:1; min-width:120px; }
+  .cards { display:flex; flex-direction:column; gap:10px; list-style:none; margin:0; padding:0; }
+  .card h3 { font-size:16px; margin:0 0 2px; line-height:1.35; overflow-wrap:anywhere; }
+  .card h3 a { color:var(--ink); text-decoration:none; } .card h3 a:hover { text-decoration:underline; }
+  .meta { color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+  .labels { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 4px; align-items:center; }
+  .lbl { font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; }
+  .lbl-highly_relevant { background:var(--ok-bg); color:var(--ok); }
+  .lbl-relevant { background:color-mix(in srgb, var(--ok-bg) 55%, var(--chip)); color:var(--ok); }
+  .lbl-partial { background:var(--unk-bg); color:var(--unk); }
+  .expl { margin:6px 0; font-size:14px; } .expl .v { color:var(--ok); font-weight:700; }
+  .expl.none { color:var(--muted); font-style:italic; font-size:13px; }
+  .chips { display:flex; flex-wrap:wrap; gap:5px; margin:6px 0; }
+  .chip { font-size:12px; padding:2px 8px; border-radius:6px; max-width:100%; overflow-wrap:anywhere; }
+  .chip.satisfied { background:var(--ok-bg); color:var(--ok); } .chip.violated { background:var(--bad-bg); color:var(--bad); }
+  .chip.undeterminable { background:var(--unk-bg); color:var(--unk); }
+  .actions { display:flex; gap:12px; flex-wrap:wrap; align-items:center; font-size:13px; margin-top:6px; }
+  .evidence { margin-top:8px; border-top:1px solid var(--line); padding-top:8px; font-size:13.5px; }
+  .evidence h4 { margin:6px 0 4px; font-size:12.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .evidence blockquote { margin:2px 0 8px; padding:4px 10px; border-left:3px solid var(--line); color:var(--ink); overflow-wrap:anywhere; }
+  .pager { display:flex; gap:6px; align-items:center; justify-content:center; margin-top:12px; flex-wrap:wrap; }
+  .pager button[aria-current="page"] { background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+  .empty { text-align:center; padding:40px 16px; color:var(--muted); }
+  .status { font-size:13px; color:var(--muted); min-height:1.5em; }
+  .err { color:var(--bad); }
+  details summary { cursor:pointer; }
+  .st-verified { color:var(--ok); } .st-unchecked { color:var(--muted); }
+  .exists { border-left:5px solid var(--muted); }
+  .exists.yes { border-left-color:var(--ok); } .exists.no { border-left-color:var(--warn); }
+  .exists h2 { margin-bottom:4px; } .exists .verdict { font-size:18px; font-weight:700; margin:2px 0 6px; }
+  .exists ul { margin:4px 0 0; padding-left:18px; font-size:13.5px; } .exists li { margin:3px 0; }
+  .exists blockquote { margin:2px 0 0; padding:2px 8px; border-left:3px solid var(--line); color:var(--muted); }
+</style>
+</head>
+<body>
+<a class="skip" href="#results">Skip to results</a>
+<header>
+  <h1>Paper Finder</h1>
+  <span class="badge" id="backend" title="LLM backend">…</span>
+  <span class="grow"></span>
+  <label class="sr" for="theme">Color theme</label>
+  <select id="theme" aria-label="Color theme">
+    <option value="auto">Theme: system</option><option value="light">Theme: light</option><option value="dark">Theme: dark</option>
+  </select>
+</header>
+
+<div class="layout">
+  <aside aria-label="Search and agent trace">
+    <section class="panel">
+      <form id="f">
+        <label class="block" for="q">What papers are you looking for?</label>
+        <textarea id="q" name="q" required minlength="3" maxlength="2000"
+          placeholder="e.g. randomized controlled trials of GLP-1 agonists in adolescents"></textarea>
+        <fieldset class="seg" id="modes">
+          <legend class="sr">Search mode</legend>
+          <label><input type="radio" name="mode" value="standard" checked><span>Standard<small>one fast pass</small></span></label>
+          <label><input type="radio" name="mode" value="deep"><span>Deep<small>multi-round</small></span></label>
+        </fieldset>
+        <div class="row" id="deepopts" hidden>
+          <label for="rounds" class="small">max rounds</label>
+          <select id="rounds"><option>2</option><option>3</option><option selected>4</option><option>5</option></select>
+        </div>
+        <div class="row"><button class="primary" id="go" type="submit">Find papers</button>
+          <span class="status" id="status" role="status" aria-live="polite"></span></div>
+      </form>
+    </section>
+
+    <section class="panel" id="examplesPanel">
+      <details id="exdetails" open>
+        <summary><h2 id="exh" style="display:inline">Example queries</h2></summary>
+        <div class="examples" id="examples" aria-labelledby="exh" style="margin-top:8px"></div>
+      </details>
+    </section>
+
+    <section class="panel" id="planPanel" hidden aria-labelledby="planh">
+      <h2 id="planh">Interpreted request</h2>
+      <div id="plan"></div>
+    </section>
+
+    <section class="panel" id="tracePanel" hidden aria-labelledby="traceh">
+      <h2 id="traceh">Steps</h2>
+      <ol class="trace" id="trace" aria-live="polite"></ol>
+    </section>
+
+    <section class="panel answer" id="answerPanel" hidden aria-labelledby="answerh">
+      <h2 id="answerh">Answer</h2>
+      <div id="answer"></div>
+    </section>
+
+  </aside>
+
+  <main id="results" tabindex="-1" aria-label="Results">
+    <section class="panel exists" id="existsPanel" hidden aria-labelledby="existsh" aria-live="polite">
+      <h2 id="existsh">Has this been done?</h2>
+      <div id="exists"></div>
+    </section>
+    <div class="panel">
+      <div class="toolbar">
+        <strong id="count" aria-live="polite">No search yet</strong>
+        <span class="grow"></span>
+        <label class="sr" for="flabel">Filter by relevance</label>
+        <select id="flabel">
+          <option value="">All relevance levels</option><option value="highly_relevant">Highly relevant</option>
+          <option value="relevant">Relevant</option><option value="partial">Partially relevant</option>
+        </select>
+        <label class="sr" for="ftext">Filter by text</label>
+        <input type="search" id="ftext" placeholder="Filter title, author, venue">
+      </div>
+      <ol class="cards" id="cards"></ol>
+      <div class="empty" id="empty">Results appear here. Try an example query on the left.</div>
+      <nav class="pager" id="pager" aria-label="Result pages"></nav>
+    </div>
+  </main>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = x => x == null ? "–" : Math.round(x * 100) + " %";
+const PAGE = 10;
+const LABEL = {highly_relevant:"Highly relevant", relevant:"Relevant", partial:"Partially relevant", not_relevant:"Not relevant"};
+const VERD = {satisfied:["✓","satisfied"], violated:["✗","violated"], undeterminable:["?","cannot be determined from the text"]};
+let state = {result:null, page:1, crit:{}};
+
+/* ---------- theme (per-viewer convenience only) ---------- */
+function applyTheme(v) {
+  if (v === "auto") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", v);
+}
+(() => { let v = "auto"; try { v = localStorage.getItem("pf-theme") || "auto"; } catch (e) {}
+  $("#theme").value = v; applyTheme(v); })();
+$("#theme").addEventListener("change", e => { applyTheme(e.target.value); try { localStorage.setItem("pf-theme", e.target.value); } catch (err) {} });
+
+/* ---------- header + examples ---------- */
+fetch("/api/health").then(r => r.json()).then(h => {
+  $("#backend").textContent = `LLM: ${h.llm_backend}` + (h.calibrated ? " · calibrated" : "");
+  if (h.llm_backend === "offline") $("#backend").title = "Offline heuristic brain (no LLM) – demo/testing only";
+  if (h.agy_installed === false) { $("#backend").textContent = "LLM: agy – not installed";
+    $("#backend").title = "Install the Antigravity CLI and log in once in a terminal; searches fail until then"; }
+}).catch(() => { $("#backend").textContent = "server unreachable"; });
+fetch("/api/examples").then(r => r.json()).then(d => {
+  $("#examples").innerHTML = (d.examples || []).map(e =>
+    `<button type="button" data-q="${esc(e.query)}"><span class="tag">${esc(e.stratum.replace(/_/g, " "))}</span>${esc(e.query)}</button>`).join("");
+}).catch(() => { $("#examplesPanel").hidden = true; });
+if (window.matchMedia("(max-width: 900px)").matches) $("#exdetails").open = false;   // phones: results first
+$("#examples").addEventListener("click", e => {
+  const b = e.target.closest("button[data-q]"); if (!b) return;
+  $("#q").value = b.dataset.q; $("#q").focus();
+  if (window.matchMedia("(max-width: 900px)").matches) $("#exdetails").open = false;
+});
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener("change", () => {
+  $("#deepopts").hidden = $('input[name=mode]:checked').value !== "deep";
+}));
+
+/* ---------- trace ---------- */
+function stepText(e) {
+  switch (e.stage) {
+    case "analyzing": return `Analyzing the request (${e.mode} mode)`;
+    case "plan": return `Interpreted as a ${e.intent === "specific" ? "specific-paper" : "set-of-papers"} request with ${e.criteria.length} criteria`;
+    case "searching": return `Round ${e.round}: searching ${e.queries.length} quer${e.queries.length === 1 ? "y" : "ies"}` +
+                             (e.strategy === "specific_paper" ? " (title match)" : "") + ": " + e.queries.map(q => `“${q}”`).join(", ");
+    case "suggesting": return `Round ${e.round}: asking the LLM for up to ${e.n} known paper titles`;
+    case "suggested": return `LLM suggested ${e.proposed} titles: ${e.verified} verified in OpenAlex/S2, ${e.dropped_unverifiable} dropped as unverifiable`;
+    case "strategy_change": return `Strategy change: ${e.reason}`;
+    case "verify": return e.message;
+    case "metadata": return `Restricting to ${[...(e.venues || []), ...(e.authors || [])].join(", ")}` +
+                            (e.venue_sources?.length ? ` (OpenAlex sources: ${e.venue_sources.slice(0, 3).join("; ")})` : "");
+    case "judging": return `Round ${e.round}: judging candidates against every criterion (${e.candidates} in pool${e.retry ? ", retry" : ""})`;
+    case "expanding": return `Round ${e.round}: following citations of ${e.seeds} relevant papers`;
+    case "round_done": return `Round ${e.round} done: ${e.relevant} relevant of ${e.judged} judged` +
+                              "";
+    default: return e.stage;
+  }
+}
+function addSteps(evts) {
+  for (const e of evts) {
+    if (e.stage === "plan") renderPlan(e);
+    const li = document.createElement("li");
+    if (e.stage === "strategy_change") li.className = "strategy";
+    li.innerHTML = `<span class="t">${e.t}s</span><span>${esc(stepText(e))}</span>`;
+    $("#trace").appendChild(li);
+  }
+  $("#trace").scrollTop = 1e9;
+}
+function renderPlan(p) {
+  state.crit = Object.fromEntries(p.criteria.map(c => [c.id, c]));
+  const yrs = (p.year_min || p.year_max) ? `<div class="small">Years: ${p.year_min ?? "any"}–${p.year_max ?? "any"}</div>` : "";
+  const meta = [(p.venues || []).length ? `Venue: ${esc(p.venues.join(" / "))}` : "",
+                (p.authors || []).length ? `Authors: ${esc(p.authors.join(", "))}` : ""].filter(Boolean)
+                .map(x => `<div class="small">${x} (only papers that match are kept)</div>`).join("");
+  $("#plan").innerHTML = `<div><strong>Intent:</strong> ${p.intent === "specific" ? "find one specific paper" : "find a set of papers"}</div>${yrs}${meta}
+    <ul class="crit">${p.criteria.map(c => `<li><code>${esc(c.id)}</code> <span class="muted small">${esc(c.type.replace("_", " "))}</span> — ${esc(c.description)}</li>`).join("")}</ul>
+    ${p.notes ? `<p class="small muted">${esc(p.notes)}</p>` : ""}`;
+  $("#planPanel").hidden = false;
+}
+
+/* ---------- search ---------- */
+$("#f").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const query = $("#q").value.trim(); if (query.length < 3) return;
+  const mode = $('input[name=mode]:checked').value;
+  const body = {query, mode};
+  if (mode === "deep") body.max_rounds = parseInt($("#rounds").value, 10);
+  $("#go").disabled = true; $("#status").textContent = "Searching…";
+  $("#trace").innerHTML = ""; $("#tracePanel").hidden = false;
+  ["#planPanel", "#answerPanel", "#existsPanel"].forEach(s => $(s).hidden = true);
+  state.result = null; renderResults();
+  $("#count").textContent = "Searching…";
+  try {
+    const r = await fetch("/api/search", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(body)});
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const {job_id} = await r.json();
+    let seen = 0;
+    for (;;) {
+      await new Promise(res => setTimeout(res, 900));
+      const j = await (await fetch(`/api/jobs/${job_id}`)).json();
+      addSteps(j.events.slice(seen)); seen = j.events.length;
+      if (j.status === "done") { show(j.result); break; }
+      if (j.status === "error") { $("#status").innerHTML = `<span class="err">Error: ${esc(j.error)}</span>`; $("#count").textContent = "Search failed"; break; }
+    }
+  } catch (e) { $("#status").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  $("#go").disabled = false;
+});
+
+function show(res) {
+  state.result = res; state.page = 1;
+  renderPlan({...res.plan, criteria: res.plan.criteria});
+  const errs = res.errors?.length ? ` · ${res.errors.length} source warning(s)` : "";
+  $("#status").textContent = `Done in ${res.elapsed_s}s · ${res.mode} mode · stop: ${res.stop_reason.replace(/_/g, " ")}${errs}`;
+  renderAnswer(res); renderExistence(res); renderResults();
+}
+
+function renderAnswer(res) {
+  const a = res.answer; if (!a) return;
+  $("#answer").innerHTML = a.sentences.filter(s => s.kind !== "existence").map(s => `<p>${esc(s.text)}</p>`).join("")
+    + `<p class="small muted">Built only from counts and judged titles; no generated claims.</p>`;
+  $("#answerPanel").hidden = false;
+}
+
+function renderExistence(res) {
+  const e = res.existence; if (!e) return;
+  const item = p => `<li><a href="#p-${cssId(p.key)}">${esc(p.title)}</a>${p.year ? ` (${p.year})` : ""}
+      ${p.quote ? `<blockquote>“${esc(p.quote)}”</blockquote>` : ""}</li>`;
+  let html;
+  if (e.verdict === "exists") {
+    const core = e.core_requirement ? `<div class="small muted">Checked for: ${esc(e.core_requirement)}</div>` : "";
+    html = `<p class="verdict">Yes — ${e.n_found} paper${e.n_found === 1 ? "" : "s"} ${e.n_found === 1 ? "does" : "do"} what you describe${e.verified ? " (passed a second, stricter check)" : ""}.</p>
+      ${core}<div class="small muted">Strongest evidence (quotes found in the paper text):</div><ul>${e.evidence.map(item).join("")}</ul>`;
+  } else {
+    const cal = e.calibrated
+      ? `In validation, when such a paper existed, this check still missed it in <strong>${pct(e.miss_rate)}</strong> of cases`
+        + (e.miss_rate_ci ? ` (95% CI ${pct(e.miss_rate_ci[0])}–${pct(e.miss_rate_ci[1])}, n=${e.n_validation})` : "") + "."
+      : `<strong>Not calibrated:</strong> how often this check misses an existing paper has not been measured yet.`;
+    const rej = e.n_rejected ? `<div class="small muted">${e.n_rejected} close match${e.n_rejected === 1 ? " was" : "es were"} checked against “${esc(e.core_requirement || "the request")}” and rejected.</div>` : "";
+    html = `<p class="verdict">No paper found that does what you describe.</p>${rej}
+      <div class="warn" role="note">This is not proof that none exists. ${cal}</div>
+      ${e.closest.length ? `<div class="small muted" style="margin-top:6px">Closest papers (meet only some criteria):</div><ul>${e.closest.map(item).join("")}</ul>` : ""}`;
+  }
+  $("#exists").innerHTML = html;
+  $("#existsPanel").className = `panel exists ${e.verdict === "exists" ? "yes" : "no"}`;
+  $("#existsPanel").hidden = false;
+}
+
+/* ---------- result list ---------- */
+const cssId = k => String(k).replace(/[^a-zA-Z0-9_-]/g, "_");
+function filtered() {
+  const res = state.result; if (!res) return [];
+  const lab = $("#flabel").value, txt = $("#ftext").value.trim().toLowerCase();
+  return res.results.filter(r => (!lab || r.label === lab) &&
+    (!txt || [r.title, r.venue, ...(r.authors || [])].join(" ").toLowerCase().includes(txt)));
+}
+["#flabel", "#ftext"].forEach(s => $(s).addEventListener("input", () => { state.page = 1; renderResults(); }));
+
+function citedBy(r) {
+  if (r.citation_count == null) return "";
+  let url = null;
+  if (r.openalex_id) url = `https://openalex.org/works?filter=cites:${encodeURIComponent(r.openalex_id.split("/").pop())}`;
+  else if (r.s2_id && !/^\d+$/.test(r.s2_id)) url = `https://www.semanticscholar.org/paper/${encodeURIComponent(r.s2_id)}#citing-papers`;
+  const txt = `Cited by ${r.citation_count.toLocaleString()}`;
+  return url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${txt}</a>` : `<span>${txt}</span>`;
+}
+
+function bibtex(r) {
+  const first = (r.authors?.[0] || "anon").split(/\s+/).pop().replace(/[^A-Za-z]/g, "") || "anon";
+  const word = (r.title.match(/[A-Za-z]{4,}/) || ["paper"])[0].toLowerCase();
+  const b = s => String(s).replace(/[{}]/g, "");
+  const f = [`  title = {${b(r.title)}}`];
+  if (r.authors?.length) f.push(`  author = {${r.authors.map(b).join(" and ")}${r.n_authors > r.authors.length ? " and others" : ""}}`);
+  if (r.year) f.push(`  year = {${r.year}}`);
+  if (r.venue) f.push(`  journal = {${b(r.venue)}}`);
+  if (r.doi) f.push(`  doi = {${b(r.doi)}}`);
+  if (r.url) f.push(`  url = {${b(r.url)}}`);
+  return `@article{${first.toLowerCase()}${r.year || ""}${word},\n${f.join(",\n")}\n}`;
+}
+
+function card(r, idx) {
+  const crit = state.crit;
+  const chips = r.checklist.map(c => {
+    const [ic, word] = VERD[c.verdict] || ["?", c.verdict]; const d = crit[c.criterion_id]?.description || c.criterion_id;
+    return `<span class="chip ${c.verdict}" title="${esc(c.reason || "")}" aria-label="${esc(d)}: ${word}">${ic} ${esc(d.length > 60 ? d.slice(0, 58) + "…" : d)}</span>`;
+  }).join("");
+  const ex = r.explanation
+    ? `<p class="expl"><span class="small muted">${esc(r.explanation.text)}:</span> “${esc(r.explanation.quote)}”</p>`
+    : `<p class="expl none">No quote for a satisfied criterion (see evidence).</p>`;
+  const authors = (r.authors || []).join(", ") + (r.n_authors > (r.authors || []).length ? ", et al." : "");
+  const evId = `ev-${idx}`;
+  const titleHtml = r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title);
+  return `<li class="panel card" id="p-${cssId(r.key)}">
+    <h3>${titleHtml}</h3>
+    <div class="meta">${esc(authors)}${r.venue ? ` · <em>${esc(r.venue)}</em>` : ""}${r.year ? ` · ${r.year}` : ""}</div>
+    <div class="labels"><span class="lbl lbl-${r.label}">${LABEL[r.label]}</span></div>
+    ${ex}
+    <div class="chips" aria-label="Criteria checklist">${chips}</div>
+    <div class="actions">
+      <button type="button" class="link" aria-expanded="false" aria-controls="${evId}" data-ev="${evId}">Show evidence</button>
+      ${citedBy(r)}
+      <button type="button" class="link" data-bib="${idx}">Copy BibTeX</button>
+    </div>
+    <div class="evidence" id="${evId}" hidden>${evidence(r)}</div>
+  </li>`;
+}
+
+function evidence(r) {
+  const crit = state.crit;
+  const cj = r.checklist.map(c => {
+    const [ic, word] = VERD[c.verdict] || ["?", c.verdict];
+    const q = c.quote ? `<blockquote>“${esc(c.quote)}” <span class="small ${c.quote_verified ? "st-verified" : "st-unchecked"}">${c.quote_verified ? "✓ quote found in text" : "quote not verified"}</span></blockquote>` : "";
+    return `<div><strong>${ic} ${esc(crit[c.criterion_id]?.description || c.criterion_id)}</strong> <span class="muted small">— ${word}${c.reason ? ": " + esc(c.reason) : ""}</span>${q}</div>`;
+  }).join("");
+  return `<h4>Criteria</h4>${cj}`;
+}
+
+function renderResults() {
+  const res = state.result, list = filtered();
+  const pages = Math.max(1, Math.ceil(list.length / PAGE));
+  state.page = Math.min(state.page, pages);
+  const slice = list.slice((state.page - 1) * PAGE, state.page * PAGE);
+  $("#cards").innerHTML = slice.map((r, i) => card(r, (state.page - 1) * PAGE + i)).join("");
+  $("#empty").hidden = !!slice.length;
+  if (res && !list.length) $("#empty").textContent = res.results.length ? "No result matches the filter." : "No relevant paper found.";
+  if (res) $("#count").textContent = `${list.length} paper${list.length === 1 ? "" : "s"}` +
+      (list.length !== res.results.length ? ` (of ${res.results.length})` : "") + ` · ${res.n_judged} judged of ${res.n_candidates} candidates`;
+  $("#pager").innerHTML = pages > 1 ? Array.from({length: pages}, (_, i) =>
+    `<button type="button" data-page="${i + 1}" ${i + 1 === state.page ? 'aria-current="page"' : ""} aria-label="Page ${i + 1}">${i + 1}</button>`).join("") : "";
+  state.view = list;
+}
+
+$("#cards").addEventListener("click", async e => {
+  const ev = e.target.closest("[data-ev]");
+  if (ev) { const box = document.getElementById(ev.dataset.ev); const open = box.hidden; box.hidden = !open;
+    ev.setAttribute("aria-expanded", String(open)); ev.textContent = open ? "Hide evidence" : "Show evidence"; return; }
+  const bb = e.target.closest("[data-bib]");
+  if (bb) { const r = state.view[parseInt(bb.dataset.bib, 10)]; const text = bibtex(r);
+    try { await navigator.clipboard.writeText(text); bb.textContent = "Copied ✓"; }
+    catch (err) { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); bb.textContent = "Copied ✓"; } catch (e2) { bb.textContent = "Copy failed"; } ta.remove(); }
+    setTimeout(() => bb.textContent = "Copy BibTeX", 1600); }
+});
+$("#pager").addEventListener("click", e => {
+  const b = e.target.closest("[data-page]"); if (!b) return;
+  state.page = parseInt(b.dataset.page, 10); renderResults(); $("#results").focus();
+});
+</script>
+</body>
+</html>

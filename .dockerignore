@@ -1,0 +1,18 @@
+# Never ship secrets or local state
+.env
+.env.*
+!.env.example
+.venv/
+**/__pycache__/
+*.egg-info/
+.pytest_cache/
+.pf_cache*
+:memory:*
+runs/
+calibration.json
+.DS_Store
+# Benchmark runs and large data stay out of the image (RealScholarQuery is gated, CC BY-NC-SA)
+bench*/
+data_ext/
+eval/
+tests/

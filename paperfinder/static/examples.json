@@ -1,0 +1,60 @@
+{
+ "source": "research/part1/query_set.csv (one per stratum, snapshot 2026-11-23)",
+ "examples": [
+  {
+   "id": "K1",
+   "stratum": "known_item",
+   "query": "Which paper about parameter-efficient finetuning first proposes to feed the pretrained weight instead of the activation to an adapter?"
+  },
+  {
+   "id": "B1",
+   "stratum": "broad_set",
+   "query": "Could you suggest research that investigates how neural language models' forecasts correlate with human linguistic processing, especially in terms of syntactic surprisal?"
+  },
+  {
+   "id": "C1",
+   "stratum": "typed_design",
+   "query": "randomized controlled trials of GLP-1 receptor agonists for weight loss in adolescents with obesity"
+  },
+  {
+   "id": "C4",
+   "stratum": "typed_negation",
+   "query": "LLM-based query expansion or query rewriting methods for document retrieval that do not use reinforcement learning"
+  },
+  {
+   "id": "C7",
+   "stratum": "typed_numeric",
+   "query": "instruction-tuned language models with more than 7B parameters evaluated on biomedical question answering benchmarks"
+  },
+  {
+   "id": "C10",
+   "stratum": "typed_role",
+   "query": "papers that evaluate GPT-4 as the model under test (not merely as an annotator or judge) on mathematical reasoning benchmarks"
+  },
+  {
+   "id": "M1",
+   "stratum": "metadata",
+   "query": "papers by Iz Beltagy on transformers for long documents"
+  },
+  {
+   "id": "N1",
+   "stratum": "non_cs",
+   "query": "randomized trials on the effect of intermittent fasting on insulin sensitivity in adults with type 2 diabetes"
+  },
+  {
+   "id": "L1",
+   "stratum": "lay_paraphrase",
+   "query": "ways to make computers turn whole sentences into numbers so that similar sentences end up close together, by comparing pairs of examples"
+  },
+  {
+   "id": "R1",
+   "stratum": "recency",
+   "query": "papers from the last six months on estimating recall or deciding when to stop for LLM-based literature search agents"
+  },
+  {
+   "id": "E1",
+   "stratum": "exhaustive",
+   "query": "LLM-based agents that search for and retrieve academic papers given a natural-language research question"
+  }
+ ]
+}
