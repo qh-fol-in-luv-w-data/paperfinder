@@ -324,6 +324,7 @@ Settings are environment variables (or lines in `.env`); defaults are in `paperf
 | `PF_AGY_MODEL` | – | `agy` model for every step |
 | `PF_AGY_PLANNER_MODEL` / `PF_AGY_JUDGE_MODEL` | `gemini-4-hydrogen-medium` / `-low` | `agy` models for planning and judging |
 | `PF_AGY_TIMEOUT` | `300` | seconds per `agy` call |
+| `PF_SIGNIN_CMD` | set by the image / Compose | sign-in command shown when `agy` is not signed in |
 | `PF_AGY_WORKERS` | `4` | `agy` calls in parallel |
 | `PF_JUDGE_BATCH` | `20` | papers per judging call |
 | `OPENALEX_API_KEY` | – | optional; a free key raises the OpenAlex rate limit |

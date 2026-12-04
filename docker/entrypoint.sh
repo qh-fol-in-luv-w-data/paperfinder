@@ -21,7 +21,7 @@ warn_llm() {
     agy)
       if ! agy models >/dev/null 2>&1; then
         echo "[paperfinder] No OPENAI_API_KEY, so the Antigravity CLI (agy) is used, but it is not signed in." >&2
-        echo "[paperfinder] Either put OPENAI_API_KEY in .env, or sign in once: docker compose run --rm paperfinder agy" >&2
+        echo "[paperfinder] Either put OPENAI_API_KEY in .env, or sign in once: ${PF_SIGNIN_CMD:-agy}" >&2
       fi ;;
     openai)
       [ -n "$OPENAI_API_KEY" ] || echo "[paperfinder] PF_LLM=openai but OPENAI_API_KEY is empty." >&2 ;;

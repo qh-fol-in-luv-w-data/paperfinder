@@ -220,8 +220,11 @@ def run_plain(argv: list[str], timeout_s: float, env: dict | None = None, cwd: s
     return cp.returncode, (cp.stdout or "") + ("\n" + cp.stderr if cp.stderr else "")
 
 
-NOT_SIGNED_IN = ("agy is not signed in: sign in once with `agy` (Docker: `docker compose run --rm paperfinder agy`), "
-                 "or put OPENAI_API_KEY in .env.")
+def not_signed_in() -> str:
+    """How to fix a missing login, for the way the agent was started: PF_SIGNIN_CMD is set by the Docker image
+    (`docker run ...`) and overridden by docker-compose.yml; from source it is plain `agy`."""
+    cmd = os.environ.get("PF_SIGNIN_CMD") or "agy"
+    return f"agy is not signed in: sign in once with `{cmd}`, or put OPENAI_API_KEY in .env."
 _login_cache: dict[str, tuple[float, str | None]] = {}
 
 
@@ -237,7 +240,7 @@ def login_error(binary: str = "agy", max_age_s: float = 600.0) -> str | None:
         return hit[1]
     exe = shutil.which(binary) or binary
     code, out = run_plain([exe, "models"], 30.0, {**agent_env(), "NO_COLOR": "1", "CI": "1"}, tempfile.gettempdir())
-    err = None if code == 0 else NOT_SIGNED_IN + (f" agy said: {strip_ansi(out).strip()[-200:]}" if out.strip() else "")
+    err = None if code == 0 else not_signed_in() + (f" agy said: {strip_ansi(out).strip()[-200:]}" if out.strip() else "")
     _login_cache[binary] = (now, err)
     return err
 
@@ -317,7 +320,7 @@ class AgyJSON:
                 low = msg.lower()
                 if "unauthenticated" in low or "authentication" in low or "log in" in low:
                     _login_cache.pop(self.binary, None)
-                    raise LLMConfigError(f"{NOT_SIGNED_IN} agy said: {msg}"[:400])
+                    raise LLMConfigError(f"{not_signed_in()} agy said: {msg}"[:400])
                 if "not recognized" in low:
                     raise LLMConfigError(f"agy error (check the model with `agy models` and PF_AGY_MODEL): {msg}"[:400])
                 raise LLMError(f"agy error: {msg}"[:400])

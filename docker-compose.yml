@@ -21,6 +21,7 @@ services:
         required: false
     environment:
       PF_LLM: ${PF_LLM:-auto}                # auto: OpenAI if OPENAI_API_KEY is set, else agy
+      PF_SIGNIN_CMD: docker compose run --rm paperfinder agy   # shown when agy is not signed in
     volumes:
       - pf-home:/home/app                    # agy sign-in survives restarts
       - pf-data:/data                        # API cache and saved runs

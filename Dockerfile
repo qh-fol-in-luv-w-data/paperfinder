@@ -42,6 +42,7 @@ RUN useradd -m -u 1000 app && mkdir -p /data /index && chown -R app:app /data /i
 USER app
 
 ENV PF_LLM=auto \
+    PF_SIGNIN_CMD="docker run -it --rm -v pf-home:/home/app ghcr.io/qh-fol-in-luv-w-data/paperfinder:latest agy" \
     PF_RERANK=auto \
     PF_RERANK_MODEL=/app/hf_models/bge-small-en-v1.5 \
     PF_EXISTENCE_CAL=/app/existence_calibration.json \
