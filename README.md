@@ -95,13 +95,14 @@ PF_OPENAI_MODEL=gpt-5-mini        # any chat model with structured (JSON schema)
 OPENAI_BASE_URL=https://...       # another OpenAI-compatible provider, or a proxy
 PF_OPENAI_WORKERS=75              # judge calls in parallel
 PF_OPENAI_JUDGE_BATCH=1           # papers per judge call
-PF_OPENAI_JUDGE_EFFORT=minimal    # reasoning effort when judging
+PF_OPENAI_JUDGE_EFFORT=low        # reasoning effort when judging
 PF_OPENAI_TIMEOUT=300             # seconds per request before it is retried
 ```
 
-The judge settings follow Asta Paper Finder's configuration: one paper per call, all calls at once, minimal
-reasoning. A standard search then takes about 1.5 minutes and costs about 0.09–0.10 USD (two test queries,
-December 2026). Fewer workers help if your key hits OpenAI rate limits (HTTP 429).
+Papers are judged one per call, all calls at once (as in Asta Paper Finder), with low reasoning effort. A
+standard search took 2.5–3.5 minutes and cost about 0.15–0.16 USD in three test searches (December 2026); most
+of the time goes to understanding the request and the final "has this been done?" check. Fewer workers help if
+your key hits OpenAI rate limits (HTTP 429).
 
 A wrong key or model name stops the search with `OpenAI rejected the API key (HTTP 401)` or
 `model ... is not available to this key`.
@@ -319,7 +320,7 @@ Settings are environment variables (or lines in `.env`); defaults are in `paperf
 | `OPENAI_BASE_URL` | OpenAI | another OpenAI-compatible endpoint |
 | `PF_OPENAI_WORKERS` | `75` | OpenAI calls in parallel |
 | `PF_OPENAI_JUDGE_BATCH` | `1` | papers per OpenAI judge call |
-| `PF_OPENAI_JUDGE_EFFORT` | `minimal` | reasoning effort of the OpenAI judge |
+| `PF_OPENAI_JUDGE_EFFORT` | `low` | reasoning effort of the OpenAI judge |
 | `PF_OPENAI_TIMEOUT` | `300` | seconds per OpenAI request |
 | `PF_AGY_MODEL` | – | `agy` model for every step |
 | `PF_AGY_PLANNER_MODEL` / `PF_AGY_JUDGE_MODEL` | `gemini-4-hydrogen-medium` / `-low` | `agy` models for planning and judging |

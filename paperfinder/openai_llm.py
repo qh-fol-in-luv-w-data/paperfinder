@@ -16,6 +16,10 @@ from .llm import LLMConfigError, LLMError, QuotaExceeded, Usage
 
 log = logging.getLogger(__name__)
 _EFFORT = {"minimal": "minimal", "low": "low", "medium": "medium", "high": "high", "xhigh": "high", "max": "high"}
+# max_completion_tokens also counts reasoning tokens; callers size max_tokens for the visible answer only, so a
+# reasoning model gets this much on top (only tokens actually used are billed). Without it the 8-paper "has this
+# been done?" check was cut off at medium effort (3 of 6 OpenAI runs, 2026-12-03/04).
+_REASONING_ALLOWANCE = {"minimal": 1000, "low": 4000, "medium": 12000, "high": 24000}
 
 
 class OpenAIJSON:
@@ -44,6 +48,7 @@ class OpenAIJSON:
                       max_completion_tokens=max_tokens)
         if effort and model.startswith(("gpt-5", "o")):
             kwargs["reasoning_effort"] = _EFFORT.get(effort, "low")
+            kwargs["max_completion_tokens"] = max_tokens + _REASONING_ALLOWANCE[kwargs["reasoning_effort"]]
         try:
             resp = self.client.chat.completions.create(**kwargs)
         except Exception as e:

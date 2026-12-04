@@ -51,11 +51,13 @@ class Settings:
 
     # OpenAI backend (PF_LLM=openai; OPENAI_API_KEY from the environment / .env). gpt-5-mini = Asta's config model.
     openai_model: str = field(default_factory=lambda: _env("PF_OPENAI_MODEL", "gpt-5-mini"))
-    # Judge like Asta's relevance_judgement config (gpt5mini-minimal-reasoning, openai_concurrency = 75): one paper
-    # per call, all calls at once. 20-paper batches at low effort took 117-166 s per call (measured 2026-12-03).
+    # Judge like Asta's relevance_judgement config (openai_concurrency = 75): one paper per call, all calls at once.
+    # 20-paper batches took 117-166 s per call (measured 2026-12-03). Effort "low", not Asta's "minimal": at
+    # minimal the judge read a negation criterion backwards and a search fell from ~30 relevant papers to 3
+    # (2026-12-04); at low the slowest judge call took 23-27 s instead of ~15 s.
     openai_workers: int = field(default_factory=lambda: int(_env("PF_OPENAI_WORKERS", "75")))
     openai_judge_batch: int = field(default_factory=lambda: int(_env("PF_OPENAI_JUDGE_BATCH", "1")))
-    openai_judge_effort: str = field(default_factory=lambda: _env("PF_OPENAI_JUDGE_EFFORT", "minimal"))
+    openai_judge_effort: str = field(default_factory=lambda: _env("PF_OPENAI_JUDGE_EFFORT", "low"))
     # Seconds per request. A 20-paper judge batch with gpt-5-mini can take over 2 minutes (measured 2026-12-03).
     openai_timeout_s: float = field(default_factory=lambda: float(_env("PF_OPENAI_TIMEOUT", "300")))
     # USD per 1M tokens (input, cached input, output). gpt-5-mini list price checked 2026-11-30 on
