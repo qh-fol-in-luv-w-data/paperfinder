@@ -147,7 +147,7 @@ def _mini_validate(x, s: dict, path: str) -> None:
 # The agy agent reads untrusted text (paper titles and abstracts) and has tools, so it must not inherit secrets:
 # API keys loaded from .env, cloud credentials, session tokens. agy itself signs in with its own stored login.
 _SECRET_ENV = re.compile(r"(KEY|TOKEN|SECRET|PASS(WORD|WD)?|CREDENTIAL|AUTH|COOKIE|SESSION|PRIVATE)"
-                         r"|^(AWS|AZURE|GCP|GOOGLE_APPLICATION|OPENAI|ANTHROPIC|GEMINI|OPENALEX|CLAUDE_CODE)_",
+                         r"|^(AWS|AZURE|GCP|GOOGLE_APPLICATION|OPENAI|GEMINI|OPENALEX)_",
                          re.IGNORECASE)
 
 

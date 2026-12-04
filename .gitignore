@@ -26,7 +26,6 @@ bench_*/
 :memory:*
 .pf_cache*
 .DS_Store
-.claude/
 eval/
 tests/
 docs/
