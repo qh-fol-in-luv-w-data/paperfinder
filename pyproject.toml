@@ -20,6 +20,8 @@ dependencies = [
 [project.optional-dependencies]
 # semantic rerank before judging (configuration D); also needs the model in hf_models/bge-small-en-v1.5
 rerank = ["sentence-transformers>=2.7", "torch>=2.0"]
+# PF_LLM=openai (any OpenAI-compatible API)
+openai = ["openai>=1.40"]
 
 [tool.setuptools]
 packages = ["paperfinder", "paperfinder.sources"]

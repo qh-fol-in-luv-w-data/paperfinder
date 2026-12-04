@@ -12,14 +12,14 @@ import logging
 import threading
 import time
 
-from .llm import LLMError, QuotaExceeded, Usage
+from .llm import LLMConfigError, LLMError, QuotaExceeded, Usage
 
 log = logging.getLogger(__name__)
 _EFFORT = {"minimal": "minimal", "low": "low", "medium": "medium", "high": "high", "xhigh": "high", "max": "high"}
 
 
 class OpenAIJSON:
-    def __init__(self, client=None, default_model: str = "gpt-5-mini", max_retries: int = 3, timeout_s: float = 120.0,
+    def __init__(self, client=None, default_model: str = "gpt-5-mini", max_retries: int = 2, timeout_s: float = 300.0,
                  prices: tuple = (0.25, 0.025, 2.0)):
         if client is None:
             from openai import OpenAI
@@ -51,6 +51,12 @@ class OpenAIJSON:
             status = getattr(e, "status_code", None)
             if status == 429 and code == "insufficient_quota":
                 raise QuotaExceeded(f"OpenAI quota exhausted: {str(e)[:160]}") from e
+            if status in (401, 403):
+                raise LLMConfigError(f"OpenAI rejected the API key (HTTP {status}); check OPENAI_API_KEY. "
+                                     f"{str(e)[:160]}") from e
+            if status == 404:
+                raise LLMConfigError(f"OpenAI model '{model}' is not available to this key (HTTP 404); "
+                                     f"set PF_OPENAI_MODEL. {str(e)[:120]}") from e
             raise LLMError(f"OpenAI error {status or ''}: {str(e)[:200]}") from e
         choice = resp.choices[0]
         if getattr(choice.message, "refusal", None):

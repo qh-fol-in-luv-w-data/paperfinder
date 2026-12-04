@@ -26,9 +26,13 @@ def main() -> None:
     if not a.query:
         ap.error("query required (or --serve)")
     from .agent import PaperFinder
+    from .llm import LLMFatal
     pf = PaperFinder()
-    res = pf.run(a.query, a.rounds, lambda s, d=None: print(f"[{s}] {json.dumps(d or {}, ensure_ascii=False)}"),
-                 mode=a.mode or "standard")
+    try:
+        res = pf.run(a.query, a.rounds, lambda s, d=None: print(f"[{s}] {json.dumps(d or {}, ensure_ascii=False)}"),
+                     mode=a.mode or "standard")
+    except LLMFatal as e:
+        raise SystemExit(f"\nSearch stopped: {e}")
     print(f"\n{res['answer']['text']}")
     ex = res["existence"]
     if ex["verdict"] == "exists":

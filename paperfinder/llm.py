@@ -9,7 +9,15 @@ class LLMError(RuntimeError):
     pass
 
 
-class QuotaExceeded(LLMError):
+class LLMFatal(LLMError):
+    """An error that will repeat on every call (no quota, bad key, unknown model): stop the search and say so."""
+
+
+class LLMConfigError(LLMFatal):
+    """The LLM backend rejects the credentials or the model name."""
+
+
+class QuotaExceeded(LLMFatal):
     """The LLM account's usage quota is exhausted; retrying before the reset only burns time."""
 
     def __init__(self, msg: str, reset_s: float | None = None):

@@ -258,14 +258,25 @@ class LLMBrain:
 def make_brain(settings: Settings, backend: str):
     """Factory: 'agy' -> Antigravity CLI (default), 'openai' -> OpenAI API (speed comparison with Asta's model),
     'offline' -> heuristics (tests/demo)."""
+    from .llm import LLMConfigError
     if backend == "agy":
+        if not settings.agy_installed():
+            raise LLMConfigError("No language model is set up. Either put OPENAI_API_KEY in .env (OpenAI), or install "
+                                 "the Antigravity CLI and sign in with `agy` (Gemini). See README, sections 2 and 3.")
         from .agy_llm import AgyJSON
         return LLMBrain(settings, AgyJSON(binary=settings.agy_bin, timeout_s=settings.agy_timeout_s,
                                           use_pty=settings.agy_use_pty),
                         settings.agy_planner_model, settings.agy_judge_model)
     if backend == "openai":
-        from .openai_llm import OpenAIJSON
-        return LLMBrain(settings, OpenAIJSON(default_model=settings.openai_model, prices=settings.openai_prices),
+        import os
+        if not (os.environ.get("OPENAI_API_KEY") or "").strip():
+            raise LLMConfigError("PF_LLM=openai needs OPENAI_API_KEY (in .env or the environment).")
+        try:
+            from .openai_llm import OpenAIJSON
+        except ImportError as e:
+            raise LLMConfigError("The openai package is missing: pip install -e \".[openai]\"") from e
+        return LLMBrain(settings, OpenAIJSON(default_model=settings.openai_model, prices=settings.openai_prices,
+                                           timeout_s=settings.openai_timeout_s),
                         settings.openai_model, settings.openai_model)
     if backend == "offline":
         from .offline import OfflineBrain

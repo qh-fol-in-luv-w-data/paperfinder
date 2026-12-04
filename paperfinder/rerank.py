@@ -52,6 +52,9 @@ class EmbeddingReranker:
     def doc_text(p: Paper) -> str:
         return f"{p.title}. {p.abstract or ' '.join(p.snippets[:2])}"[:1200]
 
+    def embed_query(self, query: str) -> np.ndarray:
+        return self._encode([QUERY_PREFIX + query])[0]
+
     def scores(self, query: str, papers: list[Paper]) -> list[float]:
         """Cosine similarity of each paper to the query (embeddings cached per paper key)."""
         if not papers:

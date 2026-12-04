@@ -1,18 +1,33 @@
-# docker compose up        -> web UI on http://localhost:8000
-# Set the image to the published one, e.g. PF_IMAGE=ghcr.io/qh-fol-in-luv-w-data/paperfinder:latest, or build locally.
+# docker compose up -d     -> web UI on http://localhost:8000
+# Uses the published images by default; `docker compose build` builds the app image from this folder instead.
+# Settings come from .env next to this file (copy .env.example to .env). See README.md.
 services:
+  index:                                     # copies the vector index into the pf-index volume, then exits
+    image: ${PF_INDEX_IMAGE:-ghcr.io/qh-fol-in-luv-w-data/paperfinder-index:latest}
+    volumes:
+      - pf-index:/target
+    restart: "no"
+
   paperfinder:
-    image: ${PF_IMAGE:-paperfinder:local}
+    image: ${PF_IMAGE:-ghcr.io/qh-fol-in-luv-w-data/paperfinder:latest}
     build: .
+    depends_on:
+      index:
+        condition: service_completed_successfully
     ports:
-      - "8000:8000"
+      - "${PF_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
     environment:
-      PF_LLM: ${PF_LLM:-agy}                 # agy | openai | offline
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}    # only for PF_LLM=openai
-      OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
+      PF_LLM: ${PF_LLM:-auto}                # auto: OpenAI if OPENAI_API_KEY is set, else agy
     volumes:
       - pf-home:/home/app                    # agy sign-in survives restarts
       - pf-data:/data                        # API cache and saved runs
+      - pf-index:/index                      # vector index (computer science)
+    restart: unless-stopped
+
 volumes:
   pf-home:
   pf-data:
+  pf-index:

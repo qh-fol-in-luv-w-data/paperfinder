@@ -34,7 +34,8 @@ class Settings:
     # --- LLM -------------------------------------------------------------
     # The only LLM backend is "agy" (Antigravity CLI, uses the CLI's own login; no API keys).
     # "offline" = deterministic heuristics (no LLM; tests/demo only, must be chosen explicitly).
-    llm_backend: str = field(default_factory=lambda: _env("PF_LLM", "agy") or "agy")
+    # auto (default): OpenAI when OPENAI_API_KEY is set, otherwise the Antigravity CLI. Or force agy / openai / offline.
+    llm_backend: str = field(default_factory=lambda: _env("PF_LLM", "auto") or "auto")
     planner_effort: str = field(default_factory=lambda: _env("PF_PLANNER_EFFORT", "medium"))
     judge_effort: str = field(default_factory=lambda: _env("PF_JUDGE_EFFORT", "low"))
     # Antigravity CLI backend: uses the CLI's own login.
@@ -50,7 +51,13 @@ class Settings:
 
     # OpenAI backend (PF_LLM=openai; OPENAI_API_KEY from the environment / .env). gpt-5-mini = Asta's config model.
     openai_model: str = field(default_factory=lambda: _env("PF_OPENAI_MODEL", "gpt-5-mini"))
-    openai_workers: int = field(default_factory=lambda: int(_env("PF_OPENAI_WORKERS", "8")))
+    # Judge like Asta's relevance_judgement config (gpt5mini-minimal-reasoning, openai_concurrency = 75): one paper
+    # per call, all calls at once. 20-paper batches at low effort took 117-166 s per call (measured 2026-12-03).
+    openai_workers: int = field(default_factory=lambda: int(_env("PF_OPENAI_WORKERS", "75")))
+    openai_judge_batch: int = field(default_factory=lambda: int(_env("PF_OPENAI_JUDGE_BATCH", "1")))
+    openai_judge_effort: str = field(default_factory=lambda: _env("PF_OPENAI_JUDGE_EFFORT", "minimal"))
+    # Seconds per request. A 20-paper judge batch with gpt-5-mini can take over 2 minutes (measured 2026-12-03).
+    openai_timeout_s: float = field(default_factory=lambda: float(_env("PF_OPENAI_TIMEOUT", "300")))
     # USD per 1M tokens (input, cached input, output). gpt-5-mini list price checked 2026-11-30 on
     # openai.com/api/pricing; reasoning tokens are billed as output. Override when prices change.
     openai_prices: tuple = field(default_factory=lambda: tuple(float(x) for x in (
@@ -89,6 +96,18 @@ class Settings:
     rerank: str = field(default_factory=lambda: _env("PF_RERANK", "auto") or "auto")
     rerank_model: Path = field(default_factory=lambda: Path(_env("PF_RERANK_MODEL", str(PROJECT_ROOT / "hf_models" / "bge-small-en-v1.5"))))
     rerank_pool: int = field(default_factory=lambda: int(_env("PF_RERANK_POOL", "300")))         # candidates reranked
+    # Dense search over arXiv cs.* / stat.ML (paperfinder/dense.py). "auto" = on when the index folder and the
+    # embedding model exist; it is used only for computer-science requests: when at least `dense_gate` of the first
+    # `dense_gate_top` OpenAlex candidates are papers in the index. Otherwise the search runs as before.
+    # Threshold check (2026-12-03): 50 RealScholarQuery + 8 CS stress questions all >= 0.20; 3 non-CS stress and
+    # 7 other non-CS questions all 0.00.
+    dense: str = field(default_factory=lambda: _env("PF_DENSE", "auto") or "auto")
+    dense_index: Path = field(default_factory=lambda: Path(_env("PF_DENSE_INDEX", str(PROJECT_ROOT / "data_ext" / "arxiv_dense"))))
+    dense_k: int = field(default_factory=lambda: int(_env("PF_DENSE_K", "300")))                 # papers taken from the index
+    dense_gate: float = field(default_factory=lambda: float(_env("PF_DENSE_GATE", "0.1")))
+    dense_gate_top: int = 50
+    # Only for benchmark runs: ignore index papers first posted on or after this date (e.g. "2024-10-01").
+    dense_max_date: str | None = field(default_factory=lambda: _env("PF_DENSE_MAX_DATE"))
 
     # --- Storage (defaults live in the project root, independent of the working directory) --
     cache_path: Path = field(default_factory=lambda: Path(_env("PF_CACHE", str(PROJECT_ROOT / ".pf_cache.sqlite"))))
@@ -102,8 +121,10 @@ class Settings:
     today: _dt.date = field(default_factory=lambda: _dt.date.fromisoformat(_env("PF_TODAY")) if _env("PF_TODAY") else _dt.date.today())
 
     def resolved_llm_backend(self) -> str:
-        """"agy" (default; "auto" is kept as an alias) or "offline". Anything else is rejected by make_brain."""
-        return "agy" if self.llm_backend in ("auto", "") else self.llm_backend
+        """PF_LLM as given, or for "auto": "openai" when OPENAI_API_KEY is set, otherwise "agy"."""
+        if self.llm_backend in ("auto", ""):
+            return "openai" if _env("OPENAI_API_KEY") else "agy"
+        return self.llm_backend
 
     def agy_installed(self) -> bool:
         import shutil

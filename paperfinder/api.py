@@ -43,7 +43,12 @@ def index():
 @app.get("/api/health")
 def health():
     f = finder()
-    return {"ok": True, "llm_backend": f.backend, "calibrated": f.cal.fitted, "today": _settings.today.isoformat(),
+    llm_error = f.config_error
+    if not llm_error and f.backend == "agy":
+        from .agy_llm import login_error
+        llm_error = login_error(_settings.agy_bin)
+    return {"ok": True, "llm_backend": f.backend, "llm_error": llm_error, "calibrated": f.cal.fitted,
+            "today": _settings.today.isoformat(),
             "agy_installed": _settings.agy_installed() if f.backend == "agy" else None}
 
 
@@ -71,8 +76,10 @@ def search(req: SearchRequest):
             with _lock:
                 job["result"], job["status"] = res, "done"
         except Exception as e:  # surfaced to the UI, never silently dropped
+            from .llm import LLMFatal
+            msg = str(e) if isinstance(e, LLMFatal) else f"{type(e).__name__}: {e}"
             with _lock:
-                job["error"], job["status"] = f"{type(e).__name__}: {e}", "error"
+                job["error"], job["status"] = msg, "error"
 
     threading.Thread(target=work, daemon=True).start()
     return {"job_id": jid}

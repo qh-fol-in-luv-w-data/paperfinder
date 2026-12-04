@@ -92,8 +92,10 @@ class Arxiv:
             finally:
                 fcntl.flock(f, fcntl.LOCK_UN)
 
-    def _fetch(self, query: str, limit: int) -> list[dict]:
+    def _fetch(self, query: str, limit: int, id_list: str | None = None) -> list[dict]:
         params = {"search_query": query, "start": 0, "max_results": min(limit, 100), "sortBy": "relevance"}
+        if id_list:
+            params = {"id_list": id_list, "start": 0, "max_results": min(limit, 100)}
         ck = Cache.key("arxiv", params)
         hit = self.cache.get(ck, 7 * 24 * 3600)
         if hit is not None:
@@ -118,6 +120,14 @@ class Arxiv:
                 time.sleep(delay); delay *= 2; continue
             raise HttpError(f"arXiv -> HTTP {r.status_code}: {r.text[:200]}")
         return []
+
+    def fetch_ids(self, ids: list[str]) -> list[dict]:
+        """Records for known arXiv ids (100 per request, cached)."""
+        out = []
+        for i in range(0, len(ids), 100):
+            part = ids[i:i + 100]
+            out += self._fetch("", len(part), id_list=",".join(part))
+        return out
 
     def search(self, text: str, limit: int = 50, year_min: int | None = None, year_max: int | None = None) -> list[Paper]:
         terms = query_terms(text)

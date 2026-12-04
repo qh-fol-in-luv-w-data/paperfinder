@@ -17,6 +17,7 @@ derived from an independence assumption between channels, which Part 3's evaluat
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import time
@@ -31,13 +32,13 @@ from .cache import Cache
 from .completeness import Calibration, all_estimates, saturation_stop, scorecap_stop
 from .config import Settings
 from .judging import aggregate
-from .llm import QuotaExceeded
+from .llm import LLMConfigError, LLMFatal
 from .models import Criterion, Judgment, Paper, QueryPlan, author_matches, norm_title, venue_acronym, venue_matches
 from .offline import OfflineBrain
 from .verify import quote_in_text
 
 log = logging.getLogger(__name__)
-CHANNELS = ["openalex", "openalex_meta", "arxiv", "citation", "llm_suggest"]
+CHANNELS = ["openalex", "openalex_meta", "arxiv", "dense", "citation", "llm_suggest"]
 # openalex_meta = OpenAlex restricted to the requested venues / authors (only for such requests)
 SEARCH_CHANNELS = ["openalex", "openalex_meta", "arxiv"]
 RRF_K = 60
@@ -115,7 +116,14 @@ class PaperFinder:
         self.s = settings or Settings()
         self.cache = Cache(self.s.cache_path)
         backend = self.s.resolved_llm_backend()
-        self.brain: Brain = brain or make_brain(self.s, backend)
+        if backend == "openai" and brain is None:
+            self.s = dataclasses.replace(self.s, judge_batch_size=self.s.openai_judge_batch,
+                                         judge_effort=self.s.openai_judge_effort)
+        self.config_error: str | None = None      # LLM not usable: the service still starts, every search says why
+        try:
+            self.brain: Brain = brain or make_brain(self.s, backend)
+        except LLMConfigError as e:
+            self.brain, self.config_error = None, str(e)
         self.backend = "custom" if brain else backend
         self.sources = sources or Sources(self.s, self.cache)
         self.cal = Calibration.load(self.s.calibration_path)
@@ -133,6 +141,15 @@ class PaperFinder:
             except Exception as e:
                 log.warning("semantic reranker disabled: %s", e)
         self.reranker = reranker
+        self.dense = None
+        if sources is None and reranker is not None and self.s.dense != "0":
+            from .dense import DenseIndex
+            try:
+                self.dense = DenseIndex.get(self.s.dense_index)
+            except Exception as e:
+                log.warning("dense index disabled: %s", e)
+            if self.dense is None and self.s.dense == "1":
+                raise RuntimeError(f"PF_DENSE=1 but no packed index in {self.s.dense_index}")
 
     # ------------------------------------------------------------------ helpers
     def _meets_metadata(self, p: Paper, plan: QueryPlan) -> bool:
@@ -205,6 +222,33 @@ class PaperFinder:
                     st["errors"].append(f"{ch}: {e}")
                     st["dead_channels"].add(ch)
 
+    def _dense_channel(self, st: dict, plan: QueryPlan, rlog: dict, say) -> None:
+        """Vector search over arXiv CS, only when the keyword candidates show a computer-science request."""
+        if self.dense is None or "dense" in st["dead_channels"]:
+            return
+        # Gate on the OpenAlex candidates only: OpenAlex covers every field, while the arXiv keyword channel returns
+        # some arXiv CS papers for almost any request.
+        oa = {"openalex", "openalex_meta"}
+        top = [k for k, _ in sorted(st["rrf"].items(), key=lambda kv: -kv[1]) if st["captures"][k] & oa]
+        share = self.dense.cs_share([st["papers"][k].title for k in top[: self.s.dense_gate_top]])
+        info = {"cs_share": round(share, 2), "threshold": self.s.dense_gate, "used": share >= self.s.dense_gate}
+        rlog["dense"] = info
+        if not info["used"]:
+            say("dense", info)
+            return
+        t0 = time.time()
+        try:
+            qv = self.reranker.embed_query(plan.original)
+            hits = self.dense.search(qv, self.s.dense_k, plan.year_min, plan.year_max, self.s.dense_max_date)
+            papers = self.dense.papers([i for i, _ in hits], getattr(self.sources, "ax", None))
+            info["added"] = self._add(st, "dense", papers, plan)
+            rlog["retrieved"]["dense"] = len(papers)
+        except Exception as e:
+            log.warning("dense channel failed: %s", e)
+            st["errors"].append(f"dense: {str(e)[:160]}"); st["dead_channels"].add("dense")
+        info["seconds"] = round(time.time() - t0, 1)
+        say("dense", info)
+
     def _judge_batch(self, st: dict, plan: QueryPlan, rlog: dict, budget: int) -> int:
         """Judge up to `budget` unjudged candidates in RRF order; returns the number of new relevant papers."""
         todo = [k for k, _ in sorted(st["rrf"].items(), key=lambda kv: -kv[1]) if k not in st["judged"]]
@@ -232,8 +276,8 @@ class PaperFinder:
             papers = [st["papers"][k] for k in keys]
             try:
                 outs = self.brain.judge_many(plan, papers)
-            except QuotaExceeded:
-                raise                     # an exhausted quota invalidates the whole run: never a silent gap
+            except LLMFatal:
+                raise                     # no quota / bad key / unknown model: never a silent gap
             except Exception as e:
                 log.warning("judge batch failed (%d papers): %s", len(keys), e)
                 st["errors"].append(f"judge: {str(e)[:160]}")
@@ -348,6 +392,8 @@ class PaperFinder:
             mode: str = "standard") -> dict:
         """mode: "standard" (one fast pass, like Asta "fast") or "deep" (multi-round; stops when nothing new is found,
         when new relevant papers dry up for two rounds, or at max_rounds)."""
+        if self.config_error:
+            raise LLMConfigError(self.config_error)
         t0 = time.time()
         say = progress or (lambda msg, data=None: None)
         if mode not in ("standard", "deep"):
@@ -362,7 +408,7 @@ class PaperFinder:
         say("analyzing", {"mode": mode})
         try:
             plan = self.brain.analyze(query, self.s.today)
-        except QuotaExceeded:
+        except LLMFatal:
             raise
         except Exception as e:          # degrade instead of failing the whole search
             log.warning("analyze failed, using a minimal plan: %s", e)
@@ -383,6 +429,7 @@ class PaperFinder:
                 rlog["queries"] = queries
                 say("searching", {"round": r, "queries": queries})
                 self._search_channels(st, plan, queries, SEARCH_CHANNELS, rlog)
+                self._dense_channel(st, plan, rlog, say)
                 if mode == "deep":
                     self._llm_suggest(st, plan, rlog, self.s.llm_suggest_n, say)
             else:
@@ -482,7 +529,7 @@ class PaperFinder:
                                       "answering 'has this been done?'"})
             try:
                 verification = verify_candidates(self.brain, plan, [st["papers"][r["key"]] for r in cands])
-            except QuotaExceeded:
+            except LLMFatal:
                 raise
             except Exception as e:                         # fall back to the judge's labels, and say so
                 st["errors"].append(f"verify: {str(e)[:200]}")

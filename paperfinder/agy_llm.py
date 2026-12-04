@@ -33,7 +33,7 @@ import tempfile
 from pathlib import Path
 import time
 
-from .llm import LLMError, QuotaExceeded, Usage
+from .llm import LLMConfigError, LLMError, QuotaExceeded, Usage
 
 log = logging.getLogger(__name__)
 
@@ -147,7 +147,7 @@ def _mini_validate(x, s: dict, path: str) -> None:
 # The agy agent reads untrusted text (paper titles and abstracts) and has tools, so it must not inherit secrets:
 # API keys loaded from .env, cloud credentials, session tokens. agy itself signs in with its own stored login.
 _SECRET_ENV = re.compile(r"(KEY|TOKEN|SECRET|PASS(WORD|WD)?|CREDENTIAL|AUTH|COOKIE|SESSION|PRIVATE)"
-                         r"|^(AWS|AZURE|GCP|GOOGLE_APPLICATION|OPENAI|ANTHROPIC|GEMINI|S2|OPENALEX|CLAUDE_CODE)_",
+                         r"|^(AWS|AZURE|GCP|GOOGLE_APPLICATION|OPENAI|ANTHROPIC|GEMINI|OPENALEX|CLAUDE_CODE)_",
                          re.IGNORECASE)
 
 
@@ -220,6 +220,28 @@ def run_plain(argv: list[str], timeout_s: float, env: dict | None = None, cwd: s
     return cp.returncode, (cp.stdout or "") + ("\n" + cp.stderr if cp.stderr else "")
 
 
+NOT_SIGNED_IN = ("agy is not signed in: sign in once with `agy` (Docker: `docker compose run --rm paperfinder agy`), "
+                 "or put OPENAI_API_KEY in .env.")
+_login_cache: dict[str, tuple[float, str | None]] = {}
+
+
+def login_error(binary: str = "agy", max_age_s: float = 600.0) -> str | None:
+    """None if `agy models` works (signed in), else a message saying how to fix it.
+
+    Without a terminal an unsigned agy waits about a minute before failing a prompt; `agy models` fails in about
+    a second, so this is checked before the first call. A good result is kept for `max_age_s`, a bad one for 5 s
+    (so signing in is picked up at once)."""
+    now = time.monotonic()
+    hit = _login_cache.get(binary)
+    if hit and now - hit[0] < (max_age_s if hit[1] is None else 5.0):
+        return hit[1]
+    exe = shutil.which(binary) or binary
+    code, out = run_plain([exe, "models"], 30.0, {**agent_env(), "NO_COLOR": "1", "CI": "1"}, tempfile.gettempdir())
+    err = None if code == 0 else NOT_SIGNED_IN + (f" agy said: {strip_ansi(out).strip()[-200:]}" if out.strip() else "")
+    _login_cache[binary] = (now, err)
+    return err
+
+
 class AgyJSON:
     """json_call(system, user, schema, model, effort, max_tokens) -> dict via the `agy` CLI."""
 
@@ -253,6 +275,9 @@ class AgyJSON:
         if not (shutil.which(self.binary) or os.path.isfile(self.binary)):
             raise LLMError(f"agy CLI not found ({self.binary!r}); install it and log in once interactively, "
                            "or set PF_AGY_BIN")
+        err = login_error(self.binary)
+        if err:
+            raise LLMConfigError(err)
         model = model or self.default_model
         # No system-prompt flag is documented: prepend it.
         prompt = (f"{system}\n\n---\n\n{user}\n\nAnswer only with JSON that matches the provided schema.")
@@ -289,6 +314,12 @@ class AgyJSON:
             if env_obj.get("error") or str(env_obj.get("status", "")).lower() in ("error", "failed", "failure"):
                 err = env_obj.get("error") or env_obj.get("status")
                 msg = err.get("message") if isinstance(err, dict) else str(err)
+                low = msg.lower()
+                if "unauthenticated" in low or "authentication" in low or "log in" in low:
+                    _login_cache.pop(self.binary, None)
+                    raise LLMConfigError(f"{NOT_SIGNED_IN} agy said: {msg}"[:400])
+                if "not recognized" in low:
+                    raise LLMConfigError(f"agy error (check the model with `agy models` and PF_AGY_MODEL): {msg}"[:400])
                 raise LLMError(f"agy error: {msg}"[:400])
             data = env_obj.get("structured_output")
             if isinstance(data, str):
